@@ -79,11 +79,18 @@ jobs:
       - name: Run build
         run: yarn run set-version && yarn run build:ci
       - name: Publish Dev Package
-        uses: JS-DevTools/npm-publish@v1
-        with:
-          access: "public"
-          token: ${{ steps.esc-secrets.outputs.NPM_TOKEN }}
-          package: ${{github.workspace}}/package.json
+        # Publishes via npm trusted publishing (OIDC, https://docs.npmjs.com/trusted-publishers):
+        # no token; needs `id-token: write` (granted by `permissions: write-all`) and
+        # npm >= 11.5.1 (bundled with the Node 24 that mise installs).
+        # Skips the publish if this version is already on npm, so reruns don't fail.
+        run: |
+          name="$(node -p 'require("./package.json").name')"
+          version="$(node -p 'require("./package.json").version')"
+          if [ "$(npm view "${name}@${version}" version 2>/dev/null)" = "${version}" ]; then
+            echo "${name}@${version} is already published to npm; skipping."
+            exit 0
+          fi
+          npm publish --access public
       - name: Create GH Release
         uses: softprops/action-gh-release@v2
         with:
